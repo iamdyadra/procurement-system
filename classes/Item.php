@@ -37,47 +37,50 @@ class Item extends Database {
         }
     }
     
+    /** Stok awal dicatat sebagai mutasi, sama seperti perubahan stok lainnya. */
     public function create($data) {
+        $this->beginTransaction();
         try {
-            $sql = "INSERT INTO item (kode_item, nama_item, kategori, satuan, harga, stok, stok_minimum, deskripsi, status) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            $sql = "INSERT INTO item (kode_item, nama_item, kategori, satuan, harga, stok_minimum, deskripsi, status) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssssdiiss", 
+            $stmt->bind_param("ssssdiss", 
                 $data['kode_item'], 
                 $data['nama_item'], 
                 $data['kategori'], 
                 $data['satuan'], 
                 $data['harga'], 
-                $data['stok'], 
                 $data['stok_minimum'], 
                 $data['deskripsi'], 
                 $data['status']
             );
+            $stmt->execute();
+            $id = $this->getLastInsertId();
             
-            $result = $stmt->execute();
-            
-            if ($result) {
-                return $this->getLastInsertId();
+            if ($data['stok'] > 0) {
+                $this->ubahStok($id, $data['stok'], 'awal', 'Stok awal');
             }
             
-            return false;
+            $this->commit();
+            return $id;
         } catch (Exception $e) {
-            throw new Exception("Create item error: " . $e->getMessage());
+            $this->rollback();
+            throw $e;
         }
     }
     
+    /** Stok tidak diubah di sini. Pakai barang masuk atau cek fisik supaya ada catatannya. */
     public function update($id, $data) {
         try {
             $sql = "UPDATE item SET kode_item = ?, nama_item = ?, kategori = ?, satuan = ?, 
-                    harga = ?, stok = ?, stok_minimum = ?, deskripsi = ?, status = ? WHERE id_item = ?";
+                    harga = ?, stok_minimum = ?, deskripsi = ?, status = ? WHERE id_item = ?";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssssdiissi", 
+            $stmt->bind_param("ssssdissi", 
                 $data['kode_item'], 
                 $data['nama_item'], 
                 $data['kategori'], 
                 $data['satuan'], 
                 $data['harga'], 
-                $data['stok'], 
                 $data['stok_minimum'], 
                 $data['deskripsi'], 
                 $data['status'], 
@@ -91,27 +94,17 @@ class Item extends Database {
     }
     
     public function delete($id) {
-        try {
-            // Check if item has transaction details
-            $checkSql = "SELECT COUNT(*) as count FROM transaction_detail WHERE id_item = ?";
-            $stmt = $this->prepare($checkSql);
-            $stmt->bind_param("i", $id);
-            $stmt->execute();
-            $result = $stmt->get_result();
-            $count = $result->fetch_assoc()['count'];
-            
-            if ($count > 0) {
-                throw new Exception("Cannot delete item. Item has transaction records.");
-            }
-            
-            $sql = "DELETE FROM item WHERE id_item = ?";
-            $stmt = $this->prepare($sql);
-            $stmt->bind_param("i", $id);
-            
-            return $stmt->execute();
-        } catch (Exception $e) {
-            throw new Exception("Delete item error: " . $e->getMessage());
+        $stmt = $this->prepare("SELECT (SELECT COUNT(*) FROM transaction_detail WHERE id_item = ?)
+                                     + (SELECT COUNT(*) FROM mutasi_stok WHERE id_item = ? AND jenis <> 'awal') AS jumlah");
+        $stmt->bind_param("ii", $id, $id);
+        $stmt->execute();
+        if ($stmt->get_result()->fetch_assoc()['jumlah'] > 0) {
+            throw new Exception("Item sudah punya riwayat, jadi tidak bisa dihapus. Ubah statusnya menjadi non-aktif.");
         }
+        
+        $stmt = $this->prepare("DELETE FROM item WHERE id_item = ?");
+        $stmt->bind_param("i", $id);
+        return $stmt->execute();
     }
     
     public function checkKodeExists($kode, $excludeId = null) {

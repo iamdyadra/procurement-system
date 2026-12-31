@@ -153,6 +153,7 @@ try {
         <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
             <a href="?page=customer&action=add" class="btn btn-primary">Tambah Customer Baru</a>
             <a href="?page=item&action=add" class="btn btn-success">Tambah Item Baru</a>
+            <a href="?page=stok&action=masuk" class="btn btn-primary">Catat Barang Masuk</a>
             <a href="?page=transaction&action=add" class="btn btn-warning">Buat Transaksi Baru</a>
             <?php if ($_SESSION['level'] == 'admin'): ?>
                 <a href="?page=petugas&action=add" class="btn btn-secondary">Tambah Petugas</a>

@@ -96,6 +96,23 @@ CREATE TABLE transaction_detail (
     FOREIGN KEY (id_item) REFERENCES item(id_item) ON DELETE RESTRICT
 );
 
+-- Table: mutasi_stok (catatan setiap perubahan stok, tidak pernah diubah)
+CREATE TABLE mutasi_stok (
+    id_mutasi INT AUTO_INCREMENT PRIMARY KEY,
+    id_item INT NOT NULL,
+    jenis ENUM('awal', 'masuk', 'keluar', 'batal', 'koreksi') NOT NULL,
+    jumlah INT NOT NULL,
+    stok_akhir INT NOT NULL,
+    keterangan VARCHAR(255),
+    no_dokumen VARCHAR(50),
+    supplier VARCHAR(100),
+    id_petugas INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    
+    FOREIGN KEY (id_item) REFERENCES item(id_item) ON DELETE CASCADE,
+    FOREIGN KEY (id_petugas) REFERENCES petugas(id_petugas) ON DELETE SET NULL
+);
+
 -- Akun awal: admin / admin123 (segera ganti setelah login)
 INSERT INTO petugas (nama_petugas, username, password, level, email) VALUES 
 ('Administrator', 'admin', '$2y$10$eqNpidieMca3Laienm1D..Kp3DWVwn2BIu/f53TKiVUGP/SBXmhVe', 'admin', 'admin@koperasi.com');
@@ -114,3 +131,6 @@ INSERT INTO item (kode_item, nama_item, kategori, satuan, harga, stok, stok_mini
 ('ITM002', 'Meja Kerja', 'Furniture', 'pcs', 1200000.00, 8, 3),
 ('ITM003', 'Komputer Set', 'Elektronik', 'set', 8500000.00, 5, 2),
 ('ITM004', 'Printer Laser', 'Elektronik', 'pcs', 2500000.00, 3, 1);
+
+INSERT INTO mutasi_stok (id_item, jenis, jumlah, stok_akhir, keterangan)
+SELECT id_item, 'awal', stok, stok, 'Stok awal' FROM item;

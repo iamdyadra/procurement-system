@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 'kategori' => trim($_POST['kategori']),
                 'satuan' => trim($_POST['satuan']),
                 'harga' => floatval($_POST['harga']),
-                'stok' => intval($_POST['stok']),
+                'stok' => intval($_POST['stok'] ?? 0),
                 'stok_minimum' => intval($_POST['stok_minimum']),
                 'deskripsi' => trim($_POST['deskripsi']),
                 'status' => $_POST['status']
@@ -193,9 +193,13 @@ try {
                         </div>
                         
                         <div class="form-group">
-                            <label for="stok">Stok</label>
-                            <input type="number" id="stok" name="stok" class="form-control" min="0"
-                                   value="<?php echo $editData['stok'] ?? '0'; ?>">
+                            <?php if ($action == 'add'): ?>
+                                <label for="stok">Stok Awal</label>
+                                <input type="number" id="stok" name="stok" class="form-control" min="0" value="0">
+                            <?php else: ?>
+                                <label>Stok</label>
+                                <p><?php echo $editData['stok'] ?? 0; ?>, diubah lewat <a href="?page=stok&action=masuk&id=<?php echo $editData['id_item'] ?? 0; ?>">barang masuk</a> atau <a href="?page=stok&action=fisik&id=<?php echo $editData['id_item'] ?? 0; ?>">cek fisik</a>.</p>
+                            <?php endif; ?>
                         </div>
                         
                         <div class="form-group">
@@ -275,6 +279,8 @@ try {
                                 <td>
                                     <a href="?page=item&action=edit&id=<?php echo $itm['id_item']; ?>" 
                                        class="btn btn-warning btn-sm">Edit</a>
+                                    <a href="?page=stok&id=<?php echo $itm['id_item']; ?>" 
+                                       class="btn btn-secondary btn-sm">Riwayat</a>
                                     <?php echo tombolAksi('item', 'delete', $itm['id_item'], 'Hapus', 'btn-danger', 'Yakin ingin menghapus item ' . $itm['nama_item'] . '?'); ?>
                                 </td>
                             </tr>

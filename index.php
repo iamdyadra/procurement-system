@@ -11,6 +11,7 @@ require_once 'classes/Customer.php';
 require_once 'classes/Sales.php';
 require_once 'classes/Item.php';
 require_once 'classes/Transaction.php';
+require_once 'classes/Stok.php';
 
 // Halaman bisa pindah (redirect) setelah memproses form, jadi output ditahan dulu.
 ob_start();
@@ -28,6 +29,7 @@ $customer = new Customer();
 $sales = new Sales();
 $item = new Item();
 $transaction = new Transaction();
+$stok = new Stok();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -53,7 +55,9 @@ $transaction = new Transaction();
                 <li><a href="?page=customer" <?php echo $page == 'customer' ? 'class="active"' : ''; ?>>Customer</a></li>
                 <li><a href="?page=sales" <?php echo $page == 'sales' ? 'class="active"' : ''; ?>>Sales</a></li>
                 <li><a href="?page=item" <?php echo $page == 'item' ? 'class="active"' : ''; ?>>Item</a></li>
+                <li><a href="?page=stok" <?php echo $page == 'stok' ? 'class="active"' : ''; ?>>Stok</a></li>
                 <li><a href="?page=transaction" <?php echo $page == 'transaction' ? 'class="active"' : ''; ?>>Transaction</a></li>
+                <li><a href="?page=laporan" <?php echo $page == 'laporan' ? 'class="active"' : ''; ?>>Laporan</a></li>
                 <?php if ($_SESSION['level'] == 'admin'): ?>
                 <li><a href="?page=petugas" <?php echo $page == 'petugas' ? 'class="active"' : ''; ?>>Petugas</a></li>
                 <?php endif; ?>
@@ -80,6 +84,12 @@ $transaction = new Transaction();
                 break;
             case 'transaction':
                 include 'views/transaction/index.php';
+                break;
+            case 'stok':
+                include 'views/stok/index.php';
+                break;
+            case 'laporan':
+                include 'views/laporan/index.php';
                 break;
             case 'petugas':
                 if ($_SESSION['level'] == 'admin') {

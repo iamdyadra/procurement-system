@@ -32,11 +32,32 @@ class Database {
             }
             
             $this->connection->set_charset("utf8mb4");
+            $this->connection->query("SET time_zone = '+07:00'");
         } catch (Exception $e) {
             error_log($e->getMessage());
             http_response_code(500);
             die("Tidak bisa terhubung ke database. Cek pengaturan di config/database.php.");
         }
+    }
+    
+    /**
+     * Satu-satunya jalan mengubah stok. Setiap perubahan dicatat di mutasi_stok,
+     * jadi jumlah semua mutasi satu barang selalu sama dengan stoknya.
+     * Panggil di dalam transaksi database.
+     */
+    protected function ubahStok($idItem, $jumlah, $jenis, $keterangan, $noDokumen = null, $supplier = null) {
+        $stmt = $this->prepare("UPDATE item SET stok = stok + ? WHERE id_item = ? AND stok + ? >= 0");
+        $stmt->bind_param("iii", $jumlah, $idItem, $jumlah);
+        $stmt->execute();
+        if ($stmt->affected_rows !== 1) {
+            throw new Exception("Stok tidak cukup untuk transaksi ini");
+        }
+        
+        $petugas = $_SESSION['user_id'] ?? null;
+        $stmt = $this->prepare("INSERT INTO mutasi_stok (id_item, jenis, jumlah, stok_akhir, keterangan, no_dokumen, supplier, id_petugas)
+                                SELECT id_item, ?, ?, stok, ?, ?, ?, ? FROM item WHERE id_item = ?");
+        $stmt->bind_param("sisssii", $jenis, $jumlah, $keterangan, $noDokumen, $supplier, $petugas, $idItem);
+        $stmt->execute();
     }
     
     public function getConnection() {

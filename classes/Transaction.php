@@ -98,7 +98,7 @@ class Transaction extends Database {
             
             $this->simpanDetail($transactionId, $details);
             if ($data['status_transaksi'] == 'confirmed') {
-                $this->kurangiStok($details);
+                $this->kurangiStok($details, $data['no_transaksi']);
             }
             
             $this->commit();
@@ -146,7 +146,7 @@ class Transaction extends Database {
             
             $this->simpanDetail($id, $details);
             if ($data['status_transaksi'] == 'confirmed') {
-                $this->kurangiStok($details);
+                $this->kurangiStok($details, $data['no_transaksi']);
             }
             
             $this->commit();
@@ -162,7 +162,7 @@ class Transaction extends Database {
         $this->beginTransaction();
         try {
             if ($this->kunciStatus($id) == 'confirmed') {
-                $this->kembalikanStok($this->getDetails($id));
+                $this->kembalikanStok($this->getDetails($id), $this->getById($id)['no_transaksi']);
             }
             
             // Detailnya ikut terhapus lewat ON DELETE CASCADE.
@@ -208,7 +208,7 @@ class Transaction extends Database {
         $this->beginTransaction();
         try {
             $this->pastikanDraft($id);
-            $this->kurangiStok($this->getDetails($id));
+            $this->kurangiStok($this->getDetails($id), $this->getById($id)['no_transaksi']);
             
             $stmt = $this->prepare("UPDATE transaction SET status_transaksi = 'confirmed' WHERE id_transaction = ?");
             $stmt->bind_param("i", $id);
@@ -293,22 +293,15 @@ class Transaction extends Database {
     }
     
     /** Stok hanya berkurang kalau cukup, jadi tidak pernah minus. */
-    private function kurangiStok($details) {
-        $stmt = $this->prepare("UPDATE item SET stok = stok - ? WHERE id_item = ? AND stok >= ?");
+    private function kurangiStok($details, $noTransaksi) {
         foreach ($details as $detail) {
-            $stmt->bind_param("iii", $detail['qty'], $detail['id_item'], $detail['qty']);
-            $stmt->execute();
-            if ($stmt->affected_rows !== 1) {
-                throw new Exception("Stok tidak cukup untuk transaksi ini");
-            }
+            $this->ubahStok($detail['id_item'], -$detail['qty'], 'keluar', 'Transaksi dikonfirmasi', $noTransaksi);
         }
     }
     
-    private function kembalikanStok($details) {
-        $stmt = $this->prepare("UPDATE item SET stok = stok + ? WHERE id_item = ?");
+    private function kembalikanStok($details, $noTransaksi) {
         foreach ($details as $detail) {
-            $stmt->bind_param("ii", $detail['qty'], $detail['id_item']);
-            $stmt->execute();
+            $this->ubahStok($detail['id_item'], $detail['qty'], 'batal', 'Transaksi dihapus', $noTransaksi);
         }
     }
 }

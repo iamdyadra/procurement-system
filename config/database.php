@@ -9,6 +9,8 @@ define('DB_NAME', getenv('DB_NAME') ?: 'koperasi_pengadaan');
 // Application configuration
 define('SITE_NAME', 'Sistem Pengadaan Koperasi');
 
+date_default_timezone_set('Asia/Jakarta');
+
 // Session configuration
 ini_set('session.cookie_httponly', 1);
 ini_set('session.use_only_cookies', 1);
