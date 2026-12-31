@@ -71,15 +71,16 @@ class Transaction extends Database {
     }
     
     public function create($data, $details) {
+        $this->beginTransaction();
         try {
-            $this->beginTransaction();
+            $details = $this->hitungDetail($details);
+            $data = $this->hitungTotal($data, $details);
             
-            // Insert transaction header
             $sql = "INSERT INTO transaction (no_transaksi, tanggal_transaksi, id_customer, id_sales, id_petugas, 
                     subtotal, diskon, pajak, total, status_transaksi, keterangan) 
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssiiidddsss", 
+            $stmt->bind_param("ssiiiddddss", 
                 $data['no_transaksi'], 
                 $data['tanggal_transaksi'], 
                 $data['id_customer'], 
@@ -92,69 +93,38 @@ class Transaction extends Database {
                 $data['status_transaksi'], 
                 $data['keterangan']
             );
-            
-            $result = $stmt->execute();
-            
-            if (!$result) {
-                $this->rollback();
-                return false;
-            }
-            
+            $stmt->execute();
             $transactionId = $this->getLastInsertId();
             
-            // Insert transaction details
-            foreach ($details as $detail) {
-                $detailSql = "INSERT INTO transaction_detail (id_transaction, id_item, qty, harga, subtotal) 
-                              VALUES (?, ?, ?, ?, ?)";
-                $detailStmt = $this->prepare($detailSql);
-                $detailStmt->bind_param("iiidd", 
-                    $transactionId, 
-                    $detail['id_item'], 
-                    $detail['qty'], 
-                    $detail['harga'], 
-                    $detail['subtotal']
-                );
-                
-                if (!$detailStmt->execute()) {
-                    $this->rollback();
-                    return false;
-                }
-                
-                // Update item stock if transaction is confirmed
-                if ($data['status_transaksi'] == 'confirmed') {
-                    $stockSql = "UPDATE item SET stok = stok - ? WHERE id_item = ?";
-                    $stockStmt = $this->prepare($stockSql);
-                    $stockStmt->bind_param("ii", $detail['qty'], $detail['id_item']);
-                    
-                    if (!$stockStmt->execute()) {
-                        $this->rollback();
-                        return false;
-                    }
-                }
+            $this->simpanDetail($transactionId, $details);
+            if ($data['status_transaksi'] == 'confirmed') {
+                $this->kurangiStok($details);
             }
             
             $this->commit();
             return $transactionId;
         } catch (Exception $e) {
             $this->rollback();
-            throw new Exception("Create transaction error: " . $e->getMessage());
+            throw $e;
         }
     }
     
+    /** Hanya transaksi draft yang boleh diubah, karena stoknya belum berkurang. */
     public function update($id, $data, $details) {
+        $this->beginTransaction();
         try {
-            $this->beginTransaction();
+            $this->pastikanDraft($id);
             
-            // Get current transaction status
-            $currentTransaction = $this->getById($id);
-            $oldStatus = $currentTransaction['status_transaksi'];
+            // Barang yang sudah ada di transaksi memakai harga saat transaksi dibuat.
+            $hargaLama = array_column($this->getDetails($id), 'harga', 'id_item');
+            $details = $this->hitungDetail($details, $hargaLama);
+            $data = $this->hitungTotal($data, $details);
             
-            // Update transaction header
             $sql = "UPDATE transaction SET no_transaksi = ?, tanggal_transaksi = ?, id_customer = ?, 
                     id_sales = ?, id_petugas = ?, subtotal = ?, diskon = ?, pajak = ?, total = ?, 
                     status_transaksi = ?, keterangan = ? WHERE id_transaction = ?";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssiiidddsssi", 
+            $stmt->bind_param("ssiiiddddssi", 
                 $data['no_transaksi'], 
                 $data['tanggal_transaksi'], 
                 $data['id_customer'], 
@@ -168,127 +138,43 @@ class Transaction extends Database {
                 $data['keterangan'], 
                 $id
             );
+            $stmt->execute();
             
-            if (!$stmt->execute()) {
-                $this->rollback();
-                return false;
-            }
+            $hapus = $this->prepare("DELETE FROM transaction_detail WHERE id_transaction = ?");
+            $hapus->bind_param("i", $id);
+            $hapus->execute();
             
-            // Get old details for stock adjustment
-            $oldDetails = $this->getDetails($id);
-            
-            // Delete old details
-            $deleteSql = "DELETE FROM transaction_detail WHERE id_transaction = ?";
-            $deleteStmt = $this->prepare($deleteSql);
-            $deleteStmt->bind_param("i", $id);
-            
-            if (!$deleteStmt->execute()) {
-                $this->rollback();
-                return false;
-            }
-            
-            // Restore stock from old transaction if it was confirmed
-            if ($oldStatus == 'confirmed') {
-                foreach ($oldDetails as $oldDetail) {
-                    $restoreStockSql = "UPDATE item SET stok = stok + ? WHERE id_item = ?";
-                    $restoreStmt = $this->prepare($restoreStockSql);
-                    $restoreStmt->bind_param("ii", $oldDetail['qty'], $oldDetail['id_item']);
-                    
-                    if (!$restoreStmt->execute()) {
-                        $this->rollback();
-                        return false;
-                    }
-                }
-            }
-            
-            // Insert new details
-            foreach ($details as $detail) {
-                $detailSql = "INSERT INTO transaction_detail (id_transaction, id_item, qty, harga, subtotal) 
-                              VALUES (?, ?, ?, ?, ?)";
-                $detailStmt = $this->prepare($detailSql);
-                $detailStmt->bind_param("iiidd", 
-                    $id, 
-                    $detail['id_item'], 
-                    $detail['qty'], 
-                    $detail['harga'], 
-                    $detail['subtotal']
-                );
-                
-                if (!$detailStmt->execute()) {
-                    $this->rollback();
-                    return false;
-                }
-                
-                // Reduce stock if new transaction is confirmed
-                if ($data['status_transaksi'] == 'confirmed') {
-                    $stockSql = "UPDATE item SET stok = stok - ? WHERE id_item = ?";
-                    $stockStmt = $this->prepare($stockSql);
-                    $stockStmt->bind_param("ii", $detail['qty'], $detail['id_item']);
-                    
-                    if (!$stockStmt->execute()) {
-                        $this->rollback();
-                        return false;
-                    }
-                }
+            $this->simpanDetail($id, $details);
+            if ($data['status_transaksi'] == 'confirmed') {
+                $this->kurangiStok($details);
             }
             
             $this->commit();
             return true;
         } catch (Exception $e) {
             $this->rollback();
-            throw new Exception("Update transaction error: " . $e->getMessage());
+            throw $e;
         }
     }
     
+    /** Hapus transaksi. Stok dikembalikan kalau transaksinya sudah dikonfirmasi. */
     public function delete($id) {
+        $this->beginTransaction();
         try {
-            $this->beginTransaction();
-            
-            // Get transaction details for stock restoration
-            $transaction = $this->getById($id);
-            $details = $this->getDetails($id);
-            
-            // Restore stock if transaction was confirmed
-            if ($transaction['status_transaksi'] == 'confirmed') {
-                foreach ($details as $detail) {
-                    $stockSql = "UPDATE item SET stok = stok + ? WHERE id_item = ?";
-                    $stockStmt = $this->prepare($stockSql);
-                    $stockStmt->bind_param("ii", $detail['qty'], $detail['id_item']);
-                    
-                    if (!$stockStmt->execute()) {
-                        $this->rollback();
-                        return false;
-                    }
-                }
+            if ($this->kunciStatus($id) == 'confirmed') {
+                $this->kembalikanStok($this->getDetails($id));
             }
             
-            // Delete transaction details
-            $deleteDetailsSql = "DELETE FROM transaction_detail WHERE id_transaction = ?";
-            $deleteDetailsStmt = $this->prepare($deleteDetailsSql);
-            $deleteDetailsStmt->bind_param("i", $id);
-            
-            if (!$deleteDetailsStmt->execute()) {
-                $this->rollback();
-                return false;
-            }
-            
-            // Delete transaction
-            $sql = "DELETE FROM transaction WHERE id_transaction = ?";
-            $stmt = $this->prepare($sql);
+            // Detailnya ikut terhapus lewat ON DELETE CASCADE.
+            $stmt = $this->prepare("DELETE FROM transaction WHERE id_transaction = ?");
             $stmt->bind_param("i", $id);
+            $stmt->execute();
             
-            $result = $stmt->execute();
-            
-            if ($result) {
-                $this->commit();
-                return true;
-            } else {
-                $this->rollback();
-                return false;
-            }
+            $this->commit();
+            return true;
         } catch (Exception $e) {
             $this->rollback();
-            throw new Exception("Delete transaction error: " . $e->getMessage());
+            throw $e;
         }
     }
     
@@ -319,38 +205,110 @@ class Transaction extends Database {
     }
     
     public function confirmTransaction($id) {
+        $this->beginTransaction();
         try {
-            $this->beginTransaction();
+            $this->pastikanDraft($id);
+            $this->kurangiStok($this->getDetails($id));
             
-            // Update transaction status
-            $sql = "UPDATE transaction SET status_transaksi = 'confirmed' WHERE id_transaction = ?";
-            $stmt = $this->prepare($sql);
+            $stmt = $this->prepare("UPDATE transaction SET status_transaksi = 'confirmed' WHERE id_transaction = ?");
             $stmt->bind_param("i", $id);
-            
-            if (!$stmt->execute()) {
-                $this->rollback();
-                return false;
-            }
-            
-            // Update item stock
-            $details = $this->getDetails($id);
-            foreach ($details as $detail) {
-                $stockSql = "UPDATE item SET stok = stok - ? WHERE id_item = ?";
-                $stockStmt = $this->prepare($stockSql);
-                $stockStmt->bind_param("ii", $detail['qty'], $detail['id_item']);
-                
-                if (!$stockStmt->execute()) {
-                    $this->rollback();
-                    return false;
-                }
-            }
+            $stmt->execute();
             
             $this->commit();
             return true;
         } catch (Exception $e) {
             $this->rollback();
-            throw new Exception("Confirm transaction error: " . $e->getMessage());
+            throw $e;
+        }
+    }
+    
+    /** Kunci baris transaksi supaya dua permintaan bersamaan tidak memotong stok dua kali. */
+    private function kunciStatus($id) {
+        $stmt = $this->prepare("SELECT status_transaksi FROM transaction WHERE id_transaction = ? FOR UPDATE");
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        
+        if (!$row) {
+            throw new Exception("Transaksi tidak ditemukan");
+        }
+        return $row['status_transaksi'];
+    }
+    
+    private function pastikanDraft($id) {
+        if ($this->kunciStatus($id) != 'draft') {
+            throw new Exception("Hanya transaksi draft yang bisa diubah atau dikonfirmasi");
+        }
+    }
+    
+    /** Harga dan subtotal dihitung dari database, bukan dari angka yang dikirim browser. */
+    private function hitungDetail($details, $hargaLama = []) {
+        $stmt = $this->prepare("SELECT harga FROM item WHERE id_item = ?");
+        $hasil = [];
+        foreach ($details as $detail) {
+            $id = (int) $detail['id_item'];
+            $qty = (int) $detail['qty'];
+            if ($qty <= 0) {
+                throw new Exception("Qty harus lebih dari 0");
+            }
+            
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+            $item = $stmt->get_result()->fetch_assoc();
+            if (!$item) {
+                throw new Exception("Item tidak ditemukan");
+            }
+            
+            $harga = (float) ($hargaLama[$id] ?? $item['harga']);
+            $hasil[] = ['id_item' => $id, 'qty' => $qty, 'harga' => $harga, 'subtotal' => $qty * $harga];
+        }
+        return $hasil;
+    }
+    
+    private function hitungTotal($data, $details) {
+        $data['subtotal'] = array_sum(array_column($details, 'subtotal'));
+        if ($data['diskon'] < 0 || $data['pajak'] < 0) {
+            throw new Exception("Diskon dan pajak tidak boleh negatif");
+        }
+        if ($data['diskon'] > $data['subtotal']) {
+            throw new Exception("Diskon tidak boleh melebihi subtotal");
+        }
+        $data['total'] = $data['subtotal'] - $data['diskon'] + $data['pajak'];
+        return $data;
+    }
+    
+    private function simpanDetail($transactionId, $details) {
+        $stmt = $this->prepare("INSERT INTO transaction_detail (id_transaction, id_item, qty, harga, subtotal) 
+                                VALUES (?, ?, ?, ?, ?)");
+        foreach ($details as $detail) {
+            $stmt->bind_param("iiidd", 
+                $transactionId, 
+                $detail['id_item'], 
+                $detail['qty'], 
+                $detail['harga'], 
+                $detail['subtotal']
+            );
+            $stmt->execute();
+        }
+    }
+    
+    /** Stok hanya berkurang kalau cukup, jadi tidak pernah minus. */
+    private function kurangiStok($details) {
+        $stmt = $this->prepare("UPDATE item SET stok = stok - ? WHERE id_item = ? AND stok >= ?");
+        foreach ($details as $detail) {
+            $stmt->bind_param("iii", $detail['qty'], $detail['id_item'], $detail['qty']);
+            $stmt->execute();
+            if ($stmt->affected_rows !== 1) {
+                throw new Exception("Stok tidak cukup untuk transaksi ini");
+            }
+        }
+    }
+    
+    private function kembalikanStok($details) {
+        $stmt = $this->prepare("UPDATE item SET stok = stok + ? WHERE id_item = ?");
+        foreach ($details as $detail) {
+            $stmt->bind_param("ii", $detail['qty'], $detail['id_item']);
+            $stmt->execute();
         }
     }
 }
-?>

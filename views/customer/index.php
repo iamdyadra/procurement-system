@@ -48,8 +48,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     }
                 }
             } else {
-                $message = implode('<br>', $errors);
+                $message = implode("
+", $errors);
                 $messageType = 'danger';
+            }
+
+            if ($messageType == 'success') {
+                pindahDenganPesan('customer', $message, $messageType);
             }
         }
     } catch (Exception $e) {
@@ -59,9 +64,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 // Handle delete
-if ($action == 'delete' && isset($_GET['id'])) {
+if ($action == 'delete' && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['id'])) {
     try {
-        $result = $customer->delete($_GET['id']);
+        $result = $customer->delete((int) $_POST['id']);
         if ($result) {
             $message = 'Customer berhasil dihapus';
             $messageType = 'success';
@@ -74,15 +79,13 @@ if ($action == 'delete' && isset($_GET['id'])) {
         $messageType = 'danger';
     }
     
-    // Redirect to prevent resubmission
-    header('Location: ?page=customer&msg=' . urlencode($message) . '&type=' . $messageType);
-    exit;
+    pindahDenganPesan('customer', $message, $messageType);
 }
 
 // Show message from redirect
-if (isset($_GET['msg'])) {
-    $message = $_GET['msg'];
-    $messageType = $_GET['type'] ?? 'info';
+if ($pesan = ambilPesan()) {
+    $message = $pesan['teks'];
+    $messageType = $pesan['tipe'];
 }
 
 // Get data for edit
@@ -107,8 +110,8 @@ try {
 </div>
 
 <?php if ($message): ?>
-    <div class="alert alert-<?php echo $messageType; ?>">
-        <?php echo $message; ?>
+    <div class="alert alert-<?php echo e($messageType); ?>">
+        <?php echo nl2br(e($message)); ?>
     </div>
 <?php endif; ?>
 
@@ -120,6 +123,7 @@ try {
         </div>
         <div class="card-body">
             <form method="POST" id="customerForm">
+                <?php echo csrfField(); ?>
                 <?php if ($action == 'edit'): ?>
                     <input type="hidden" name="id_customer" value="<?php echo $editData['id_customer']; ?>">
                 <?php endif; ?>
@@ -224,9 +228,7 @@ try {
                                 <td>
                                     <a href="?page=customer&action=edit&id=<?php echo $cust['id_customer']; ?>" 
                                        class="btn btn-warning btn-sm">Edit</a>
-                                    <a href="?page=customer&action=delete&id=<?php echo $cust['id_customer']; ?>" 
-                                       class="btn btn-danger btn-sm"
-                                       onclick="return confirmDelete('Yakin ingin menghapus customer <?php echo htmlspecialchars($cust['nama_customer']); ?>?')">Hapus</a>
+                                    <?php echo tombolAksi('customer', 'delete', $cust['id_customer'], 'Hapus', 'btn-danger', 'Yakin ingin menghapus customer ' . $cust['nama_customer'] . '?'); ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -239,9 +241,6 @@ try {
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize search
-    searchTable('searchCustomer', 'customerTable');
-    
     // Form validation
     const form = document.getElementById('customerForm');
     if (form) {

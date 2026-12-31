@@ -49,8 +49,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     }
                 }
             } else {
-                $message = implode('<br>', $errors);
+                $message = implode("
+", $errors);
                 $messageType = 'danger';
+            }
+
+            if ($messageType == 'success') {
+                pindahDenganPesan('sales', $message, $messageType);
             }
         }
     } catch (Exception $e) {
@@ -60,9 +65,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 // Handle delete
-if ($action == 'delete' && isset($_GET['id'])) {
+if ($action == 'delete' && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['id'])) {
     try {
-        $result = $sales->delete($_GET['id']);
+        $result = $sales->delete((int) $_POST['id']);
         if ($result) {
             $message = 'Sales berhasil dihapus';
             $messageType = 'success';
@@ -75,14 +80,13 @@ if ($action == 'delete' && isset($_GET['id'])) {
         $messageType = 'danger';
     }
     
-    header('Location: ?page=sales&msg=' . urlencode($message) . '&type=' . $messageType);
-    exit;
+    pindahDenganPesan('sales', $message, $messageType);
 }
 
 // Show message from redirect
-if (isset($_GET['msg'])) {
-    $message = $_GET['msg'];
-    $messageType = $_GET['type'] ?? 'info';
+if ($pesan = ambilPesan()) {
+    $message = $pesan['teks'];
+    $messageType = $pesan['tipe'];
 }
 
 // Get data for edit
@@ -107,8 +111,8 @@ try {
 </div>
 
 <?php if ($message): ?>
-    <div class="alert alert-<?php echo $messageType; ?>">
-        <?php echo $message; ?>
+    <div class="alert alert-<?php echo e($messageType); ?>">
+        <?php echo nl2br(e($message)); ?>
     </div>
 <?php endif; ?>
 
@@ -120,6 +124,7 @@ try {
         </div>
         <div class="card-body">
             <form method="POST" id="salesForm">
+                <?php echo csrfField(); ?>
                 <?php if ($action == 'edit'): ?>
                     <input type="hidden" name="id_sales" value="<?php echo $editData['id_sales']; ?>">
                 <?php endif; ?>
@@ -222,9 +227,7 @@ try {
                                 <td>
                                     <a href="?page=sales&action=edit&id=<?php echo $sal['id_sales']; ?>" 
                                        class="btn btn-warning btn-sm">Edit</a>
-                                    <a href="?page=sales&action=delete&id=<?php echo $sal['id_sales']; ?>" 
-                                       class="btn btn-danger btn-sm"
-                                       onclick="return confirmDelete('Yakin ingin menghapus sales <?php echo htmlspecialchars($sal['nama_sales']); ?>?')">Hapus</a>
+                                    <?php echo tombolAksi('sales', 'delete', $sal['id_sales'], 'Hapus', 'btn-danger', 'Yakin ingin menghapus sales ' . $sal['nama_sales'] . '?'); ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -237,9 +240,6 @@ try {
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize search
-    searchTable('searchSales', 'salesTable');
-    
     // Form validation
     const form = document.getElementById('salesForm');
     if (form) {

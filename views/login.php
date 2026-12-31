@@ -5,8 +5,9 @@ require_once '../classes/Petugas.php';
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    cekCsrf();
     $username = trim($_POST['username']);
-    $password = trim($_POST['password']);
+    $password = $_POST['password'] ?? '';
     
     if (empty($username) || empty($password)) {
         $error = 'Username dan password harus diisi';
@@ -16,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $user = $petugas->login($username, $password);
             
             if ($user) {
+                session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['id_petugas'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['nama_petugas'] = $user['nama_petugas'];
@@ -28,7 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $error = 'Username atau password salah';
             }
         } catch (Exception $e) {
-            $error = 'Terjadi kesalahan: ' . $e->getMessage();
+            error_log($e->getMessage());
+            $error = 'Terjadi kesalahan. Coba lagi nanti.';
         }
     }
 }
@@ -55,6 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         <?php endif; ?>
         
         <form method="POST" id="loginForm">
+            <?php echo csrfField(); ?>
             <div class="form-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" class="form-control" required 

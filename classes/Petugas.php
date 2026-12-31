@@ -9,15 +9,18 @@ class Petugas extends Database {
     
     public function login($username, $password) {
         try {
-            $sql = "SELECT * FROM petugas WHERE username = ? AND password = MD5(?) AND status = 'aktif'";
+            $sql = "SELECT * FROM petugas WHERE username = ? AND status = 'aktif'";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ss", $username, $password);
+            $stmt->bind_param("s", $username);
             $stmt->execute();
             
             $result = $stmt->get_result();
             
-            if ($result->num_rows == 1) {
-                return $result->fetch_assoc();
+            $user = $result->fetch_assoc();
+            
+            if ($user && password_verify($password, $user['password'])) {
+                unset($user['password']);
+                return $user;
             }
             
             return false;
@@ -59,12 +62,13 @@ class Petugas extends Database {
     public function create($data) {
         try {
             $sql = "INSERT INTO petugas (nama_petugas, username, password, level, email, telepon, alamat, status) 
-                    VALUES (?, ?, MD5(?), ?, ?, ?, ?, ?)";
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);
             $stmt = $this->prepare($sql);
             $stmt->bind_param("ssssssss", 
                 $data['nama_petugas'], 
                 $data['username'], 
-                $data['password'], 
+                $passwordHash, 
                 $data['level'], 
                 $data['email'], 
                 $data['telepon'], 
@@ -87,13 +91,14 @@ class Petugas extends Database {
     public function update($id, $data) {
         try {
             if (!empty($data['password'])) {
-                $sql = "UPDATE petugas SET nama_petugas = ?, username = ?, password = MD5(?), 
+                $sql = "UPDATE petugas SET nama_petugas = ?, username = ?, password = ?, 
                         level = ?, email = ?, telepon = ?, alamat = ?, status = ? WHERE id_petugas = ?";
+                $passwordHash = password_hash($data['password'], PASSWORD_DEFAULT);
                 $stmt = $this->prepare($sql);
                 $stmt->bind_param("ssssssssi", 
                     $data['nama_petugas'], 
                     $data['username'], 
-                    $data['password'], 
+                    $passwordHash, 
                     $data['level'], 
                     $data['email'], 
                     $data['telepon'], 

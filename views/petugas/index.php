@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $data = [
                 'nama_petugas' => trim($_POST['nama_petugas']),
                 'username' => trim($_POST['username']),
-                'password' => trim($_POST['password']),
+                'password' => $_POST['password'],
                 'level' => $_POST['level'],
                 'email' => trim($_POST['email']),
                 'telepon' => trim($_POST['telepon']),
@@ -59,8 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     }
                 }
             } else {
-                $message = implode('<br>', $errors);
+                $message = implode("
+", $errors);
                 $messageType = 'danger';
+            }
+
+            if ($messageType == 'success') {
+                pindahDenganPesan('petugas', $message, $messageType);
             }
         }
     } catch (Exception $e) {
@@ -70,13 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 // Handle delete
-if ($action == 'delete' && isset($_GET['id'])) {
+if ($action == 'delete' && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['id'])) {
     try {
-        if ($_GET['id'] == $_SESSION['user_id']) {
+        if ((int) $_POST['id'] === (int) $_SESSION['user_id']) {
             $message = 'Tidak bisa menghapus akun sendiri';
             $messageType = 'danger';
         } else {
-            $result = $petugasObj->delete($_GET['id']);
+            $result = $petugasObj->delete((int) $_POST['id']);
             if ($result) {
                 $message = 'Petugas berhasil dihapus';
                 $messageType = 'success';
@@ -90,14 +95,13 @@ if ($action == 'delete' && isset($_GET['id'])) {
         $messageType = 'danger';
     }
     
-    header('Location: ?page=petugas&msg=' . urlencode($message) . '&type=' . $messageType);
-    exit;
+    pindahDenganPesan('petugas', $message, $messageType);
 }
 
 // Show message from redirect
-if (isset($_GET['msg'])) {
-    $message = $_GET['msg'];
-    $messageType = $_GET['type'] ?? 'info';
+if ($pesan = ambilPesan()) {
+    $message = $pesan['teks'];
+    $messageType = $pesan['tipe'];
 }
 
 // Get data for edit
@@ -122,8 +126,8 @@ try {
 </div>
 
 <?php if ($message): ?>
-    <div class="alert alert-<?php echo $messageType; ?>">
-        <?php echo $message; ?>
+    <div class="alert alert-<?php echo e($messageType); ?>">
+        <?php echo nl2br(e($message)); ?>
     </div>
 <?php endif; ?>
 
@@ -135,6 +139,7 @@ try {
         </div>
         <div class="card-body">
             <form method="POST" id="petugasForm">
+                <?php echo csrfField(); ?>
                 <?php if ($action == 'edit'): ?>
                     <input type="hidden" name="id_petugas" value="<?php echo $editData['id_petugas']; ?>">
                 <?php endif; ?>
@@ -260,9 +265,7 @@ try {
                                     <a href="?page=petugas&action=edit&id=<?php echo $petugas['id_petugas']; ?>" 
                                        class="btn btn-warning btn-sm">Edit</a>
                                     <?php if ($petugas['id_petugas'] != $_SESSION['user_id']): ?>
-                                        <a href="?page=petugas&action=delete&id=<?php echo $petugas['id_petugas']; ?>" 
-                                           class="btn btn-danger btn-sm"
-                                           onclick="return confirmDelete('Yakin ingin menghapus petugas <?php echo htmlspecialchars($petugas['nama_petugas']); ?>?')">Hapus</a>
+                                        <?php echo tombolAksi('petugas', 'delete', $petugas['id_petugas'], 'Hapus', 'btn-danger', 'Yakin ingin menghapus petugas ' . $petugas['nama_petugas'] . '?'); ?>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -276,9 +279,6 @@ try {
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize search
-    searchTable('searchPetugas', 'petugasTable');
-    
     // Form validation
     const form = document.getElementById('petugasForm');
     if (form) {

@@ -1,18 +1,20 @@
 <?php
 // Database configuration
-define('DB_HOST', 'localhost');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-define('DB_NAME', 'koperasi_pengadaan');
+// Bisa diganti lewat environment variable, bawaannya cocok untuk Laragon atau XAMPP.
+define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASS') ?: '');
+define('DB_NAME', getenv('DB_NAME') ?: 'koperasi_pengadaan');
 
 // Application configuration
-define('BASE_URL', 'http://localhost/procurement-system/');
 define('SITE_NAME', 'Sistem Pengadaan Koperasi');
 
 // Session configuration
 ini_set('session.cookie_httponly', 1);
 ini_set('session.use_only_cookies', 1);
-ini_set('session.cookie_secure', 0); // Set to 1 if using HTTPS
+ini_set('session.cookie_samesite', 'Lax');
+ini_set('session.cookie_secure', empty($_SERVER['HTTPS']) ? 0 : 1);
 
 session_start();
-?>
+
+require_once __DIR__ . '/keamanan.php';

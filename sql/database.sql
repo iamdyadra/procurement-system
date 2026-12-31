@@ -53,7 +53,7 @@ CREATE TABLE item (
     kategori VARCHAR(50),
     satuan VARCHAR(20) DEFAULT 'pcs',
     harga DECIMAL(12,2) NOT NULL,
-    stok INT DEFAULT 0,
+    stok INT NOT NULL DEFAULT 0 CHECK (stok >= 0),
     stok_minimum INT DEFAULT 0,
     deskripsi TEXT,
     status ENUM('aktif', 'nonaktif') DEFAULT 'aktif',
@@ -93,12 +93,12 @@ CREATE TABLE transaction_detail (
     subtotal DECIMAL(15,2) NOT NULL,
     
     FOREIGN KEY (id_transaction) REFERENCES transaction(id_transaction) ON DELETE CASCADE,
-    FOREIGN KEY (id_item) REFERENCES item(id_item) ON DELETE CASCADE
+    FOREIGN KEY (id_item) REFERENCES item(id_item) ON DELETE RESTRICT
 );
 
--- Insert default admin user
+-- Akun awal: admin / admin123 (segera ganti setelah login)
 INSERT INTO petugas (nama_petugas, username, password, level, email) VALUES 
-('Administrator', 'admin', MD5('admin123'), 'admin', 'admin@koperasi.com');
+('Administrator', 'admin', '$2y$10$eqNpidieMca3Laienm1D..Kp3DWVwn2BIu/f53TKiVUGP/SBXmhVe', 'admin', 'admin@koperasi.com');
 
 -- Insert sample data
 INSERT INTO customer (kode_customer, nama_customer, email, telepon, alamat, jenis_customer) VALUES 

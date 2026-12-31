@@ -1,24 +1,5 @@
 // Global functions for the application
 
-// Show/Hide Modal
-function showModal(modalId) {
-    document.getElementById(modalId).style.display = 'block';
-}
-
-function hideModal(modalId) {
-    document.getElementById(modalId).style.display = 'none';
-}
-
-// Close modal when clicking outside
-window.onclick = function(event) {
-    const modals = document.querySelectorAll('.modal');
-    modals.forEach(modal => {
-        if (event.target === modal) {
-            modal.style.display = 'none';
-        }
-    });
-}
-
 // Form validation
 function validateForm(formId) {
     const form = document.getElementById(formId);
@@ -27,7 +8,7 @@ function validateForm(formId) {
 
     inputs.forEach(input => {
         if (!input.value.trim()) {
-            showError(input, 'This field is required');
+            showError(input, 'Wajib diisi');
             isValid = false;
         } else {
             clearError(input);
@@ -71,45 +52,18 @@ function formatCurrency(amount) {
     }).format(amount);
 }
 
-// Format number
-function formatNumber(number) {
-    return new Intl.NumberFormat('id-ID').format(number);
-}
-
-// Confirm delete
-function confirmDelete(message = 'Are you sure you want to delete this item?') {
-    return confirm(message);
-}
-
-// Show alert
-function showAlert(message, type = 'info') {
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type}`;
-    alertDiv.innerHTML = `
-        ${message}
-        <button type="button" class="close" onclick="this.parentElement.remove()">&times;</button>
-    `;
-    
-    const container = document.querySelector('.container');
-    container.insertBefore(alertDiv, container.firstChild);
-    
-    // Auto remove after 5 seconds
-    setTimeout(() => {
-        if (alertDiv.parentNode) {
-            alertDiv.remove();
-        }
-    }, 5000);
-}
-
-// Auto-generate code
-function generateCode(prefix, lastCode) {
-    if (!lastCode) {
-        return prefix + '001';
+// Minta konfirmasi sebelum form aksi (hapus, konfirmasi) dikirim
+document.addEventListener('submit', function(event) {
+    const pesan = event.target.dataset.konfirmasi;
+    if (pesan && !confirm(pesan)) {
+        event.preventDefault();
     }
-    
-    const number = parseInt(lastCode.substr(3));
-    const newNumber = number + 1;
-    return prefix + newNumber.toString().padStart(3, '0');
+});
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
 }
 
 // Transaction calculation functions
@@ -120,17 +74,6 @@ function calculateSubtotal(qty, harga) {
 function calculateTotal(subtotal, diskon = 0, pajak = 0) {
     const afterDiskon = subtotal - diskon;
     return afterDiskon + pajak;
-}
-
-// Date formatting
-function formatDate(dateString) {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('id-ID');
-}
-
-function formatDateTime(dateString) {
-    const date = new Date(dateString);
-    return date.toLocaleString('id-ID');
 }
 
 // Search and filter functions
@@ -151,41 +94,6 @@ function searchTable(inputId, tableId) {
             }
         });
     });
-}
-
-// Form reset
-function resetForm(formId) {
-    const form = document.getElementById(formId);
-    form.reset();
-    
-    // Clear all error states
-    const invalidInputs = form.querySelectorAll('.is-invalid');
-    invalidInputs.forEach(input => clearError(input));
-}
-
-// Loading state
-function showLoading(element) {
-    element.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Loading...';
-    element.disabled = true;
-}
-
-function hideLoading(element, originalText) {
-    element.innerHTML = originalText;
-    element.disabled = false;
-}
-
-// Local storage helpers
-function saveToStorage(key, data) {
-    localStorage.setItem(key, JSON.stringify(data));
-}
-
-function getFromStorage(key) {
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : null;
-}
-
-function removeFromStorage(key) {
-    localStorage.removeItem(key);
 }
 
 // Print function
@@ -246,56 +154,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// AJAX helper functions
-function sendAjaxRequest(url, method, data, successCallback, errorCallback) {
-    const xhr = new XMLHttpRequest();
-    xhr.open(method, url, true);
-    
-    if (method === 'POST') {
-        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    }
-    
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4) {
-            if (xhr.status === 200) {
-                try {
-                    const response = JSON.parse(xhr.responseText);
-                    successCallback(response);
-                } catch (e) {
-                    successCallback(xhr.responseText);
-                }
-            } else {
-                if (errorCallback) {
-                    errorCallback(xhr.statusText);
-                }
-            }
-        }
-    };
-    
-    if (method === 'POST' && data) {
-        xhr.send(data);
-    } else {
-        xhr.send();
-    }
-}
-
-// Form serialization
-function serializeForm(form) {
-    const formData = new FormData(form);
-    const data = {};
-    
-    for (let [key, value] of formData.entries()) {
-        data[key] = value;
-    }
-    
-    return data;
-}
-
 // Transaction specific functions
 let transactionItems = [];
 
 function addTransactionItem(item) {
-    const existingIndex = transactionItems.findIndex(i => i.id_item === item.id_item);
+    const existingIndex = transactionItems.findIndex(i => String(i.id_item) === String(item.id_item));
     
     if (existingIndex >= 0) {
         transactionItems[existingIndex].qty += item.qty;
@@ -327,9 +190,9 @@ function updateTransactionTable() {
     transactionItems.forEach((item, index) => {
         const row = tbody.insertRow();
         row.innerHTML = `
-            <td>${item.kode_item}</td>
-            <td>${item.nama_item}</td>
-            <td>${item.satuan}</td>
+            <td>${escapeHtml(item.kode_item)}</td>
+            <td>${escapeHtml(item.nama_item)}</td>
+            <td>${escapeHtml(item.satuan)}</td>
             <td class="text-right">${formatCurrency(item.harga)}</td>
             <td class="text-center">
                 <input type="number" class="form-control" style="width: 80px; display: inline-block;" 
@@ -338,7 +201,7 @@ function updateTransactionTable() {
             <td class="text-right">${formatCurrency(item.subtotal)}</td>
             <td class="text-center">
                 <button type="button" class="btn btn-danger btn-sm" onclick="removeTransactionItem(${index})">
-                    Remove
+                    Hapus
                 </button>
             </td>
         `;

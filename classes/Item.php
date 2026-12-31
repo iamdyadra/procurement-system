@@ -42,7 +42,7 @@ class Item extends Database {
             $sql = "INSERT INTO item (kode_item, nama_item, kategori, satuan, harga, stok, stok_minimum, deskripsi, status) 
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssssdiiis", 
+            $stmt->bind_param("ssssdiiss", 
                 $data['kode_item'], 
                 $data['nama_item'], 
                 $data['kategori'], 
@@ -71,7 +71,7 @@ class Item extends Database {
             $sql = "UPDATE item SET kode_item = ?, nama_item = ?, kategori = ?, satuan = ?, 
                     harga = ?, stok = ?, stok_minimum = ?, deskripsi = ?, status = ? WHERE id_item = ?";
             $stmt = $this->prepare($sql);
-            $stmt->bind_param("ssssdiiisi", 
+            $stmt->bind_param("ssssdiissi", 
                 $data['kode_item'], 
                 $data['nama_item'], 
                 $data['kategori'], 
@@ -151,29 +151,6 @@ class Item extends Database {
             }
         } catch (Exception $e) {
             throw new Exception("Generate item code error: " . $e->getMessage());
-        }
-    }
-    
-    public function updateStok($id, $qty, $operation = 'reduce') {
-        try {
-            $item = $this->getById($id);
-            if (!$item) {
-                throw new Exception("Item not found");
-            }
-            
-            $newStok = ($operation == 'reduce') ? $item['stok'] - $qty : $item['stok'] + $qty;
-            
-            if ($newStok < 0) {
-                throw new Exception("Insufficient stock");
-            }
-            
-            $sql = "UPDATE item SET stok = ? WHERE id_item = ?";
-            $stmt = $this->prepare($sql);
-            $stmt->bind_param("ii", $newStok, $id);
-            
-            return $stmt->execute();
-        } catch (Exception $e) {
-            throw new Exception("Update stock error: " . $e->getMessage());
         }
     }
     

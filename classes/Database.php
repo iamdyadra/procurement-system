@@ -16,6 +16,9 @@ class Database {
     }
     
     private function connect() {
+        // Samakan perilaku di semua versi PHP: kesalahan query selalu jadi exception.
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        
         try {
             $this->connection = new mysqli(
                 $this->host, 
@@ -28,9 +31,11 @@ class Database {
                 throw new Exception("Connection failed: " . $this->connection->connect_error);
             }
             
-            $this->connection->set_charset("utf8");
+            $this->connection->set_charset("utf8mb4");
         } catch (Exception $e) {
-            die("Database connection error: " . $e->getMessage());
+            error_log($e->getMessage());
+            http_response_code(500);
+            die("Tidak bisa terhubung ke database. Cek pengaturan di config/database.php.");
         }
     }
     

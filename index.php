@@ -12,6 +12,13 @@ require_once 'classes/Sales.php';
 require_once 'classes/Item.php';
 require_once 'classes/Transaction.php';
 
+// Halaman bisa pindah (redirect) setelah memproses form, jadi output ditahan dulu.
+ob_start();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    cekCsrf();
+}
+
 // Get current page
 $page = isset($_GET['page']) ? $_GET['page'] : 'dashboard';
 $action = isset($_GET['action']) ? $_GET['action'] : '';
@@ -31,6 +38,7 @@ $transaction = new Transaction();
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
+    <script src="assets/js/script.js"></script>
     <div class="header">
         <div class="container">
             <h1><?php echo SITE_NAME; ?></h1>
@@ -87,6 +95,5 @@ $transaction = new Transaction();
         ?>
     </div>
     
-    <script src="assets/js/script.js"></script>
 </body>
 </html>

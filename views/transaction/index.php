@@ -12,10 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 'id_customer' => $_POST['id_customer'] ?: null,
                 'id_sales' => $_POST['id_sales'] ?: null,
                 'id_petugas' => $_SESSION['user_id'],
-                'subtotal' => floatval($_POST['subtotal']),
                 'diskon' => floatval($_POST['diskon']),
                 'pajak' => floatval($_POST['pajak']),
-                'total' => floatval($_POST['total']),
                 'status_transaksi' => $_POST['status_transaksi'],
                 'keterangan' => trim($_POST['keterangan'])
             ];
@@ -27,9 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     if (!empty($itemData['id_item']) && $itemData['qty'] > 0) {
                         $details[] = [
                             'id_item' => intval($itemData['id_item']),
-                            'qty' => intval($itemData['qty']),
-                            'harga' => floatval($itemData['harga']),
-                            'subtotal' => floatval($itemData['subtotal'])
+                            'qty' => intval($itemData['qty'])
                         ];
                     }
                 }
@@ -39,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $errors = [];
             if (empty($data['no_transaksi'])) $errors[] = 'No transaksi harus diisi';
             if (empty($data['tanggal_transaksi'])) $errors[] = 'Tanggal transaksi harus diisi';
+            if (!in_array($data['status_transaksi'], ['draft', 'confirmed', 'cancelled'], true)) $errors[] = 'Status tidak valid';
             if (empty($details)) $errors[] = 'Minimal harus ada 1 item';
             
             if (empty($errors)) {
@@ -62,8 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     }
                 }
             } else {
-                $message = implode('<br>', $errors);
+                $message = implode("
+", $errors);
                 $messageType = 'danger';
+            }
+
+            if ($messageType == 'success') {
+                pindahDenganPesan('transaction', $message, $messageType);
             }
         }
     } catch (Exception $e) {
@@ -73,9 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 // Handle actions
-if ($action == 'delete' && isset($_GET['id'])) {
+if ($action == 'delete' && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['id'])) {
     try {
-        $result = $transaction->delete($_GET['id']);
+        $result = $transaction->delete((int) $_POST['id']);
         if ($result) {
             $message = 'Transaksi berhasil dihapus';
             $messageType = 'success';
@@ -88,13 +90,12 @@ if ($action == 'delete' && isset($_GET['id'])) {
         $messageType = 'danger';
     }
     
-    header('Location: ?page=transaction&msg=' . urlencode($message) . '&type=' . $messageType);
-    exit;
+    pindahDenganPesan('transaction', $message, $messageType);
 }
 
-if ($action == 'confirm' && isset($_GET['id'])) {
+if ($action == 'confirm' && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['id'])) {
     try {
-        $result = $transaction->confirmTransaction($_GET['id']);
+        $result = $transaction->confirmTransaction((int) $_POST['id']);
         if ($result) {
             $message = 'Transaksi berhasil dikonfirmasi';
             $messageType = 'success';
@@ -107,14 +108,13 @@ if ($action == 'confirm' && isset($_GET['id'])) {
         $messageType = 'danger';
     }
     
-    header('Location: ?page=transaction&msg=' . urlencode($message) . '&type=' . $messageType);
-    exit;
+    pindahDenganPesan('transaction', $message, $messageType);
 }
 
 // Show message from redirect
-if (isset($_GET['msg'])) {
-    $message = $_GET['msg'];
-    $messageType = $_GET['type'] ?? 'info';
+if ($pesan = ambilPesan()) {
+    $message = $pesan['teks'];
+    $messageType = $pesan['tipe'];
 }
 
 // Get data for edit/view
@@ -122,6 +122,12 @@ $editData = null;
 $transactionDetails = [];
 if (($action == 'edit' || $action == 'view') && isset($_GET['id'])) {
     $editData = $transaction->getById($_GET['id']);
+    if (!$editData) {
+        pindahDenganPesan('transaction', 'Transaksi tidak ditemukan', 'danger');
+    }
+    if ($action == 'edit' && $editData['status_transaksi'] != 'draft') {
+        pindahDenganPesan('transaction', 'Hanya transaksi draft yang bisa diubah', 'danger');
+    }
     $transactionDetails = $transaction->getDetails($_GET['id']);
 }
 
@@ -147,8 +153,8 @@ try {
 </div>
 
 <?php if ($message): ?>
-    <div class="alert alert-<?php echo $messageType; ?>">
-        <?php echo $message; ?>
+    <div class="alert alert-<?php echo e($messageType); ?>">
+        <?php echo nl2br(e($message)); ?>
     </div>
 <?php endif; ?>
 
@@ -160,6 +166,7 @@ try {
         </div>
         <div class="card-body">
             <form method="POST" id="transactionForm">
+                <?php echo csrfField(); ?>
                 <?php if ($action == 'edit'): ?>
                     <input type="hidden" name="id_transaction" value="<?php echo $editData['id_transaction']; ?>">
                 <?php endif; ?>
@@ -318,7 +325,7 @@ try {
             'qty' => intval($detail['qty']),
             'subtotal' => floatval($detail['subtotal'])
         ];
-    }, $transactionDetails)); ?>;
+    }, $transactionDetails), JSON_HEX_TAG | JSON_HEX_AMP); ?>;
     
     updateTransactionTable();
     calculateTransactionTotal();
@@ -367,7 +374,7 @@ try {
         
         // Add hidden inputs for each item
         transactionItems.forEach((item, index) => {
-            ['id_item', 'qty', 'harga', 'subtotal'].forEach(field => {
+            ['id_item', 'qty'].forEach(field => {
                 const input = document.createElement('input');
                 input.type = 'hidden';
                 input.name = `items[${index}][${field}]`;
@@ -449,8 +456,7 @@ try {
                 <a href="?page=transaction" class="btn btn-secondary">Kembali</a>
                 <?php if ($editData['status_transaksi'] == 'draft'): ?>
                     <a href="?page=transaction&action=edit&id=<?php echo $editData['id_transaction']; ?>" class="btn btn-warning">Edit</a>
-                    <a href="?page=transaction&action=confirm&id=<?php echo $editData['id_transaction']; ?>" 
-                       class="btn btn-success" onclick="return confirm('Yakin ingin mengkonfirmasi transaksi ini?')">Konfirmasi</a>
+                    <?php echo tombolAksi('transaction', 'confirm', $editData['id_transaction'], 'Konfirmasi', 'btn-success', 'Yakin ingin mengkonfirmasi transaksi ini? Stok akan berkurang.'); ?>
                 <?php endif; ?>
                 <button onclick="printElement('transaction-detail')" class="btn btn-primary">Print</button>
             </div>
@@ -564,13 +570,9 @@ try {
                                     <?php if ($trans['status_transaksi'] == 'draft'): ?>
                                         <a href="?page=transaction&action=edit&id=<?php echo $trans['id_transaction']; ?>" 
                                            class="btn btn-warning btn-sm">Edit</a>
-                                        <a href="?page=transaction&action=confirm&id=<?php echo $trans['id_transaction']; ?>" 
-                                           class="btn btn-success btn-sm"
-                                           onclick="return confirm('Yakin ingin mengkonfirmasi transaksi ini?')">Confirm</a>
+                                        <?php echo tombolAksi('transaction', 'confirm', $trans['id_transaction'], 'Konfirmasi', 'btn-success', 'Yakin ingin mengkonfirmasi transaksi ini? Stok akan berkurang.'); ?>
                                     <?php endif; ?>
-                                    <a href="?page=transaction&action=delete&id=<?php echo $trans['id_transaction']; ?>" 
-                                       class="btn btn-danger btn-sm"
-                                       onclick="return confirmDelete('Yakin ingin menghapus transaksi <?php echo htmlspecialchars($trans['no_transaksi']); ?>?')">Hapus</a>
+                                    <?php echo tombolAksi('transaction', 'delete', $trans['id_transaction'], 'Hapus', 'btn-danger', 'Yakin ingin menghapus transaksi ' . $trans['no_transaksi'] . '?'); ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -583,9 +585,6 @@ try {
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize search
-    searchTable('searchTransaction', 'transactionTable');
-    
     // Form validation
     const form = document.getElementById('transactionForm');
     if (form) {
