@@ -113,9 +113,10 @@ CREATE TABLE mutasi_stok (
     FOREIGN KEY (id_petugas) REFERENCES petugas(id_petugas) ON DELETE SET NULL
 );
 
--- Akun awal: admin / admin123 (segera ganti setelah login)
+-- Akun demo: admin / admin123 dan operator / operator123. Ganti sebelum dipakai di luar komputer sendiri.
 INSERT INTO petugas (nama_petugas, username, password, level, email) VALUES 
-('Administrator', 'admin', '$2y$10$eqNpidieMca3Laienm1D..Kp3DWVwn2BIu/f53TKiVUGP/SBXmhVe', 'admin', 'admin@koperasi.com');
+('Administrator', 'admin', '$2y$10$eqNpidieMca3Laienm1D..Kp3DWVwn2BIu/f53TKiVUGP/SBXmhVe', 'admin', 'admin@koperasi.com'),
+('Operator Gudang', 'operator', '$2y$10$mEkhQ4IIukF.aYkDEUwSY.YVy5FSb7QsDhfkmbNRJQ2A5GOoqCXmq', 'operator', 'operator@koperasi.com');
 
 -- Insert sample data
 INSERT INTO customer (kode_customer, nama_customer, email, telepon, alamat, jenis_customer) VALUES 

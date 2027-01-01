@@ -40,7 +40,16 @@ Butuh PHP 7.4 atau lebih baru dan MySQL atau MariaDB. Paling gampang memakai [La
 1. Taruh folder ini di `C:\laragon\www` atau `htdocs`.
 2. Import `sql/database.sql` lewat phpMyAdmin. Database `koperasi_pengadaan` dan data contohnya dibuat otomatis.
 3. Buka `http://localhost/procurement-system/`.
-4. Masuk dengan `admin` dan `admin123`, lalu ganti password-nya di menu Petugas.
+4. Masuk dengan salah satu akun demo di bawah.
+
+### Akun demo
+
+| Username | Password | Bisa membuka |
+| --- | --- | --- |
+| `admin` | `admin123` | Semua menu, termasuk Petugas |
+| `operator` | `operator123` | Semua menu kecuali Petugas |
+
+Kedua akun ini cuma ada di data contoh `sql/database.sql`. Ganti password-nya di menu Petugas sebelum dipakai di luar komputer sendiri.
 
 Kalau akun MySQL-nya bukan `root` tanpa password, ubah `config/database.php` atau isi environment variable `DB_HOST`, `DB_USER`, `DB_PASS`, dan `DB_NAME`.
 
